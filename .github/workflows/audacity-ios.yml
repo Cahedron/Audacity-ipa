@@ -1,0 +1,38 @@
+name: Audacity iOS full build
+on: workflow_dispatch
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: audacity/audacity
+          submodules: recursive
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.11.*'
+          target: ios
+          modules: qt5compat qtnetworkauth qtshadertools qtscxml
+      - name: Configure and build for iOS
+        run: |
+          set -o pipefail
+          {
+            qt-cmake -S . -B build -G Xcode &&
+            cmake --build build --config Release -- -sdk iphoneos CODE_SIGNING_ALLOWED=NO
+          } 2>&1 | tee ios.log
+      - name: Package unsigned IPA
+        run: |
+          APP=$(find build -type d -name '*.app' -path '*Release*iphoneos*' | grep -i audacity | head -1)
+          test -n "$APP" || { echo "No Audacity app was produced"; exit 1; }
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry Audacity-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Audacity-ipa
+          path: Audacity-unsigned.ipa
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: ios-log
+          path: ios.log
